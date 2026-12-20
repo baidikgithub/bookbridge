@@ -1,18 +1,19 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { api } from '../api';
 import {
   CategoryRail,
   Chip,
-  FeaturedBookCard,
+  FeaturedNovels,
+  type LibraryMatches,
   createScrollSignal,
   Icon,
   PostCard,
@@ -26,10 +27,11 @@ import {
   type CategoryItem,
 } from '../components';
 import { POSTS, PROMOS, type FeedAction } from '../constants/feed';
+import { NOVELS, recommendNovels, type Novel } from '../constants/novels';
 import { colors, space } from '../constants/theme';
 import { useAsync } from '../hooks';
 import { useFeed } from '../state/feed';
-import type { Nav, User } from '../types';
+import type { Book, Nav, User } from '../types';
 import {
   canOpen,
   initials,
@@ -56,24 +58,33 @@ export function HomeScreen({
 }) {
   const { data, error, loading, reload } = useAsync(
     () =>
-      // Stats feed the subject chips and Services counts; one donation is enough for the bell dot.
+      // Stats feed the Services counts; one donation is enough for the bell dot.
       Promise.all([api.stats(1), api.listDonations({ limit: 1 })]).then(
         ([stats, donations]) => ({ stats, donations: donations.data }),
       ),
     [],
   );
-  // Featured books, narrowed by the subject chip. Books with copies left come first.
-  const [subject, setSubject] = useState<string | undefined>();
-  const featured = useAsync(
-    // Featured: only books with a copy the signed-in user currently owns.
-    () => api.listBooks({ subject, owner: 'me', limit: 8 }),
-    [subject],
-  );
-  const { width } = useWindowDimensions();
-  const cardWidth = width - space.gutter * 2;
+  // Featured: acclaimed novels, the ones matching the user's interests first, narrowed by the genre chip.
+  const [genre, setGenre] = useState<string | undefined>();
+  const recommended = useMemo(() => recommendNovels(user.interests), [user.interests]);
+  const novels = genre ? recommended.filter(n => n.genre === genre) : recommended;
+  // Which of them the library has a copy of.
+  const library = useAsync(() => findInLibrary(NOVELS), []);
   const refresh = () => {
     reload();
-    featured.reload();
+    library.reload();
+  };
+  const openNovel = (novel: Novel) => {
+    const book = library.data?.[novel.isbn];
+    if (book) {
+      nav.push({ name: 'Detail', bookId: book.id });
+      return;
+    }
+    const where = book === null ? 'isn’t in the Book Bridge library yet.' : 'couldn’t be checked against the library just now.';
+    Alert.alert(novel.title, `${novel.title} by ${novel.author} ${where}`, [
+      ...(admin && book === null ? [{ text: 'Add to library', onPress: () => nav.push({ name: 'Review', isbn: novel.isbn }) }] : []),
+      { text: 'OK', style: 'cancel' as const },
+    ]);
   };
 
   const stats = data?.stats ?? null;
@@ -216,25 +227,26 @@ export function HomeScreen({
             contentContainerStyle={s.chips}
           >
             <Chip
-              label="All"
-              selected={!subject}
-              onPress={() => setSubject(undefined)}
+              label="For you"
+              selected={!genre}
+              onPress={() => setGenre(undefined)}
             />
-            {(stats?.by_subject ?? []).map(x => (
+            {GENRES.map(g => (
               <Chip
-                key={x.label}
-                label={x.label}
-                selected={subject === x.label}
-                onPress={() =>
-                  setSubject(subject === x.label ? undefined : x.label)
-                }
+                key={g}
+                label={g}
+                selected={genre === g}
+                onPress={() => setGenre(genre === g ? undefined : g)}
               />
             ))}
           </ScrollView>
 
           <View style={s.featured}>
             <View style={s.featuredHead}>
-              <Text style={s.featuredTitle}>Featured</Text>
+              <View>
+                <Text style={s.featuredTitle} accessibilityRole="header">Featured</Text>
+                <Text style={s.featuredSub}>Novels we think you’ll love</Text>
+              </View>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => nav.tab('Inventory')}
@@ -243,36 +255,12 @@ export function HomeScreen({
                 <Text style={s.seeAll}>See all</Text>
               </Pressable>
             </View>
-            {featured.data?.data.length ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={s.bleed}
-                contentContainerStyle={s.carousel}
-                decelerationRate="fast"
-                snapToInterval={cardWidth + space.md}
-              >
-                {featured.data.data.map(b => (
-                  <FeaturedBookCard
-                    key={b.id}
-                    book={b}
-                    width={cardWidth}
-                    onPress={() => nav.push({ name: 'Detail', bookId: b.id })}
-                  />
-                ))}
-              </ScrollView>
-            ) : (
-              <StateView
-                loading={featured.loading}
-                error={featured.error}
-                onRetry={featured.reload}
-                empty={
-                  subject
-                    ? `You don’t own any ${subject} books yet.`
-                    : 'No books have been donated to you yet.'
-                }
-              />
-            )}
+            <FeaturedNovels
+              key={genre ?? 'all'}
+              novels={novels}
+              library={library.data ?? {}}
+              onOpen={openNovel}
+            />
           </View>
 
           <CategoryRail title="Services" items={shortcuts} />
@@ -332,6 +320,27 @@ export function HomeScreen({
       />
     </ScrollSignalProvider>
   );
+}
+
+const GENRES = [...new Set(NOVELS.map(n => n.genre))];
+
+const normalise = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Looks each novel up in the library by title (the same ISBN or title counts as a match).
+// A lookup that fails leaves the novel out, so it shows no badge rather than a wrong one.
+function findInLibrary(novels: Novel[]): Promise<LibraryMatches> {
+  return Promise.all(
+    novels.map(n =>
+      // "%" is a wildcard on the server, so curly and straight apostrophes both match.
+      api
+        .listBooks({ q: n.title.replace(/[’']/g, '%'), limit: 10 })
+        .then(r => {
+          const hit = r.data.find((b: Book) => b.isbn === n.isbn || normalise(b.title) === normalise(n.title));
+          return [n.isbn, hit ?? null] as const;
+        })
+        .catch(() => null),
+    ),
+  ).then(pairs => Object.fromEntries(pairs.filter(p => p !== null)));
 }
 
 const s = StyleSheet.create({
@@ -402,6 +411,6 @@ const s = StyleSheet.create({
     color: colors.ink,
     letterSpacing: -0.3,
   },
+  featuredSub: { fontSize: 14, color: colors.muted, marginTop: 2 },
   seeAll: { fontSize: 15, fontWeight: '600', color: colors.primary },
-  carousel: { gap: space.md, paddingHorizontal: space.gutter },
 });

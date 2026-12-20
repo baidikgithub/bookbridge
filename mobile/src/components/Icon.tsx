@@ -16,6 +16,8 @@ export type IconName =
   | 'box'
   | 'bell'
   | 'menu'
+  | 'hamburger'
+  | 'logout'
   | 'mail'
   | 'heart'
   | 'hand'
@@ -75,6 +77,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   box: <Path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5zM4 7.5l8 3.5 8-3.5M12 11v9" />,
   bell: <Path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0" />,
   menu: <Path d="M4 7h16M4 12h11M4 17h14" />,
+  hamburger: <Path d="M4 6.5h16M4 12h16M4 17.5h16" />,
+  logout: <Path d="M10 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H10M14.5 8l4 4-4 4M18.5 12H9.5" />,
   mail: (
     <>
       <Rect x={3} y={5} width={18} height={14} rx={3} />

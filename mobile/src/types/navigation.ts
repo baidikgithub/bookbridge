@@ -13,6 +13,10 @@ export type Route =
   | { name: 'Users' }
   | { name: 'Drives' }
   | { name: 'Profile' }
+  | { name: 'Settings' }
+  | { name: 'EditProfile' }
+  | { name: 'Saved' }
+  | { name: 'Liked' }
   | { name: 'MyBooks' }
   | { name: 'History'; bookId?: number; bookTitle?: string }
   | { name: 'DriveBooks'; drive: { id: number; name: string } };

@@ -1,23 +1,29 @@
 import React, { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, PostCard, runFeedAction } from '../components';
+import { Icon, NavBar, PostCard, runFeedAction } from '../components';
 import type { FeedAction, Post } from '../constants/feed';
-import { colors, radius, space } from '../constants/theme';
+import { colors, space } from '../constants/theme';
 import { useFeed } from '../state/feed';
 import type { Nav, User } from '../types';
 import { canOpen, tabsFor } from '../utils';
 
-type Tab = 'saved' | 'liked';
+type Kind = 'saved' | 'liked';
+
+const COPY: Record<Kind, { title: string; icon: 'bookmark' | 'heart'; empty: string; hint: string }> = {
+  saved: { title: 'Saved', icon: 'bookmark', empty: 'No saved posts yet', hint: 'Tap the bookmark on a Community post to keep it here.' },
+  liked: { title: 'Liked', icon: 'heart', empty: 'No liked posts yet', hint: 'Tap the heart (or double-tap a photo) on a Community post.' },
+};
 
 // The posts this user saved or liked on the Home feed, as an Instagram-style grid.
-export function ProfilePosts({ nav, user }: { nav: Nav; user: User }) {
+// Opened from Settings and activity on the Profile tab.
+export function PostGridScreen({ nav, user, kind, top }: { nav: Nav; user: User; kind: Kind; top: number }) {
   const feed = useFeed();
-  const [tab, setTab] = useState<Tab>('saved');
   const [open, setOpen] = useState<Post | null>(null);
   const [gridWidth, setGridWidth] = useState(0);
   const size = gridWidth ? (gridWidth - GAP * 2) / 3 : 0; // three squares per row
-  const posts = tab === 'saved' ? feed.savedPosts : feed.likedPosts;
+  const posts = kind === 'saved' ? feed.savedPosts : feed.likedPosts;
+  const copy = COPY[kind];
 
   const canRun = (a: FeedAction) =>
     a.type === 'tab' ? tabsFor(user).includes(a.tab) : a.type === 'route' ? canOpen(user, a.route.name) : true;
@@ -27,45 +33,29 @@ export function ProfilePosts({ nav, user }: { nav: Nav; user: User }) {
   };
 
   return (
-    <View style={s.wrap}>
-      <View style={s.tabs} accessibilityRole="tablist">
-        <TabButton icon="bookmark" label={`Saved (${feed.savedPosts.length})`} on={tab === 'saved'} onPress={() => setTab('saved')} />
-        <TabButton icon="heart" label={`Liked (${feed.likedPosts.length})`} on={tab === 'liked'} onPress={() => setTab('liked')} />
-      </View>
+    <View style={[s.root, { paddingTop: top }]}>
+      <NavBar title={copy.title} onBack={nav.back} />
+      <ScrollView>
+        {posts.length === 0 ? (
+          <View style={s.empty}>
+            <View style={s.emptyRing}>
+              <Icon name={copy.icon} size={34} color={colors.ink} />
+            </View>
+            <Text style={s.emptyTitle}>{copy.empty}</Text>
+            <Text style={s.emptyText}>{copy.hint}</Text>
+          </View>
+        ) : (
+          <>
+            <Text style={s.count}>{posts.length === 1 ? '1 post' : `${posts.length} posts`}</Text>
+            <View style={s.grid} onLayout={e => setGridWidth(e.nativeEvent.layout.width)}>
+              {size > 0 && posts.map(p => <Thumb key={p.id} post={p} size={size} onPress={() => setOpen(p)} />)}
+            </View>
+          </>
+        )}
+      </ScrollView>
 
-      {posts.length === 0 ? (
-        <View style={s.empty}>
-          <Icon name={tab === 'saved' ? 'bookmark' : 'heart'} size={30} color={colors.muted} />
-          <Text style={s.emptyTitle}>{tab === 'saved' ? 'No saved posts yet' : 'No liked posts yet'}</Text>
-          <Text style={s.emptyText}>
-            {tab === 'saved'
-              ? 'Tap the bookmark on a Community post to keep it here.'
-              : 'Tap the heart (or double-tap a photo) on a Community post.'}
-          </Text>
-        </View>
-      ) : (
-        <View style={s.grid} onLayout={e => setGridWidth(e.nativeEvent.layout.width)}>
-          {size > 0 && posts.map(p => <Thumb key={p.id} post={p} size={size} onPress={() => setOpen(p)} />)}
-        </View>
-      )}
-
-      <PostModal post={open} title={tab === 'saved' ? 'Saved' : 'Liked'} onClose={() => setOpen(null)} onAction={onAction} canRun={canRun} />
+      <PostModal post={open} title={copy.title} onClose={() => setOpen(null)} onAction={onAction} canRun={canRun} />
     </View>
-  );
-}
-
-function TabButton({ icon, label, on, onPress }: { icon: 'bookmark' | 'heart'; label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: on }}
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={[s.tab, on && s.tabOn]}
-    >
-      <Icon name={icon} size={20} color={on ? colors.ink : colors.muted} fill={on ? colors.ink : 'none'} />
-      <Text style={[s.tabText, on && s.tabTextOn]}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -137,21 +127,8 @@ function PostModal({
 const GAP = 2;
 
 const s = StyleSheet.create({
-  wrap: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
-  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  tab: {
-    flex: 1,
-    minHeight: 46,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderBottomWidth: 1.5,
-    borderBottomColor: 'transparent',
-  },
-  tabOn: { borderBottomColor: colors.ink },
-  tabText: { fontSize: 14, fontWeight: '600', color: colors.muted },
-  tabTextOn: { color: colors.ink },
+  root: { flex: 1, backgroundColor: colors.surface },
+  count: { paddingHorizontal: space.gutter, paddingVertical: space.sm, fontSize: 13, color: colors.muted },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, minHeight: 1 },
   thumb: { backgroundColor: colors.field },
   fill: { width: '100%', height: '100%' },
@@ -160,8 +137,9 @@ const s = StyleSheet.create({
   textThumb: { padding: space.sm, justifyContent: 'center' },
   textThumbText: { fontSize: 12, lineHeight: 15, fontWeight: '700', textAlign: 'center' },
   badge: { position: 'absolute', top: 6, right: 6 },
-  empty: { alignItems: 'center', gap: space.xs, paddingVertical: space.xl, paddingHorizontal: space.xl },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: colors.ink, marginTop: space.xs },
+  empty: { alignItems: 'center', gap: space.sm, paddingTop: 80, paddingHorizontal: space.xl },
+  emptyRing: { width: 76, height: 76, borderRadius: 38, borderWidth: 2, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
+  emptyTitle: { fontSize: 22, fontWeight: '700', color: colors.ink },
   emptyText: { fontSize: 14, color: colors.muted, textAlign: 'center' },
   modal: { flex: 1, backgroundColor: colors.surface },
   modalBar: { height: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },

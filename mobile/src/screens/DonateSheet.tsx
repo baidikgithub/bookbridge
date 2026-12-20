@@ -99,7 +99,7 @@ export function DonateSheet({
             </View>
           </Section>
 
-          <Section header="Assign to" footer={volunteers.error ? `Couldn’t load users: ${volunteers.error}` : 'They become the book’s owner and see it in their Featured section.'}>
+          <Section header="Assign to" footer={volunteers.error ? `Couldn’t load users: ${volunteers.error}` : 'They become the book’s owner and see it in their My Books.'}>
             <View style={s.dropdownRow}>
               <Dropdown
                 label="Recipient"

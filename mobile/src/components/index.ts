@@ -11,7 +11,7 @@ export * from './ViewToggle';
 export * from './CategoryCard';
 export * from './HomeHeader';
 export * from './Icon';
-export * from './FeaturedBookCard';
+export * from './FeaturedNovels';
 export * from './Feed';
 export * from './Motion';
 export * from './StoryViewer';

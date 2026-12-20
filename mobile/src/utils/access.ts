@@ -11,6 +11,6 @@ export const tabsFor = (user: User): Tab[] => (isAdmin(user) ? ADMIN_TABS : VOLU
 export const homeTab = (_user: User): Tab => 'Home';
 
 // Volunteers can look through inventory and the other read-only screens, but not Reports.
-const VOLUNTEER_ROUTES = new Set<Route['name']>(['Home', 'Inventory', 'Profile', 'MyBooks', 'Detail', 'Donations', 'Drives', 'DriveBooks']);
+const VOLUNTEER_ROUTES = new Set<Route['name']>(['Home', 'Inventory', 'Profile', 'Settings', 'EditProfile', 'Saved', 'Liked', 'MyBooks', 'Detail', 'Donations', 'Drives', 'DriveBooks']);
 
 export const canOpen = (user: User, name: Route['name']) => isAdmin(user) || VOLUNTEER_ROUTES.has(name);

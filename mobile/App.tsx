@@ -22,6 +22,9 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { MyBooksScreen } from './src/screens/MyBooksScreen';
 import { HistoryScreen } from './src/screens/HistoryScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
+import { EditProfileScreen } from './src/screens/EditProfileScreen';
+import { PostGridScreen } from './src/screens/PostGridScreen';
 import { InventoryScreen } from './src/screens/InventoryScreen';
 import { ReportsScreen } from './src/screens/ReportsScreen';
 import { ReviewScreen } from './src/screens/ReviewScreen';
@@ -166,7 +169,11 @@ function SignedIn({
       <StatusBar barStyle={route.name === 'Scan' ? 'light-content' : 'dark-content'} />
       <View style={styles.container}>
         {route.name === 'Home' && <HomeScreen nav={nav} user={user} top={top} />}
-        {route.name === 'Profile' && <ProfileScreen nav={nav} user={user} onUserChange={onUserChange} onSignOut={onSignOut} top={top} />}
+        {route.name === 'Profile' && <ProfileScreen nav={nav} user={user} top={top} />}
+        {route.name === 'Settings' && <SettingsScreen nav={nav} user={user} onSignOut={onSignOut} top={top} />}
+        {route.name === 'EditProfile' && <EditProfileScreen nav={nav} user={user} onUserChange={onUserChange} top={top} />}
+        {route.name === 'Saved' && <PostGridScreen nav={nav} user={user} kind="saved" top={top} />}
+        {route.name === 'Liked' && <PostGridScreen nav={nav} user={user} kind="liked" top={top} />}
         {route.name === 'Inventory' && <InventoryScreen nav={nav} top={top} />}
         {route.name === 'Reports' && <ReportsScreen top={top} />}
         {route.name === 'Scan' && <ScanScreen nav={nav} top={top} bottom={bottom} />}
