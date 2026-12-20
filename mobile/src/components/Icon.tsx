@@ -26,7 +26,16 @@ export type IconName =
   | 'calendar'
   | 'userCircle'
   | 'bookmark'
-  | 'layers';
+  | 'layers'
+  | 'share'
+  | 'volume'
+  | 'volumeOff'
+  | 'play'
+  | 'external'
+  | 'comment'
+  | 'more'
+  | 'pin'
+  | 'check';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <Path d="M4 10.2 12 4l8 6.2V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z" />,
@@ -93,6 +102,21 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   bookmark: <Path d="M6.5 4.5h11v15.5L12 16.2 6.5 20z" />,
   layers: <Path d="m12 4 8.5 4.5L12 13 3.5 8.5zM3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5" />,
+  comment: <Path d="M20.5 11.6a8.4 8.4 0 0 1-12.3 7.5L3.5 20.5l1.4-4.6A8.4 8.4 0 1 1 20.5 11.6z" />,
+  more: (
+    <>
+      <Circle cx={5.5} cy={12} r={1.1} />
+      <Circle cx={12} cy={12} r={1.1} />
+      <Circle cx={18.5} cy={12} r={1.1} />
+    </>
+  ),
+  pin: <Path d="M9 4h6l-1 5.5 3 3V14H7v-1.5l3-3zM12 14v6.5" />,
+  share: <Path d="M20.5 4 10 14.5M20.5 4l-6.5 16.5-3.9-6L4 10.6z" />,
+  volume: <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />,
+  volumeOff: <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5" />,
+  play: <Path d="M8 5.5v13l10.5-6.5z" />,
+  external: <Path d="M14 4.5h5.5V10M19.5 4.5 11 13M17.5 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8A1.5 1.5 0 0 1 6 6.5h4" />,
+  check: <Path d="m5 12.5 4.5 4.5L19 7.5" />,
   calendar: (
     <>
       <Rect x={4} y={5.5} width={16} height={14.5} rx={2.5} />
@@ -101,9 +125,21 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
 };
 
-export function Icon({ name, size = 24, color = colors.ink, strokeWidth = 1.7 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+export function Icon({
+  name,
+  size = 24,
+  color = colors.ink,
+  strokeWidth = 1.7,
+  fill = 'none',
+}: {
+  name: IconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+  fill?: string; // e.g. a filled heart once liked
+}) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
       {PATHS[name]}
     </Svg>
   );

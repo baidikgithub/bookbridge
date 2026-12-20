@@ -78,19 +78,23 @@ export function TextButton({
   label,
   onPress,
   bold,
+  disabled,
 }: {
   label: string;
   onPress: () => void;
   bold?: boolean;
+  disabled?: boolean; // greyed out, like a disabled iOS bar button
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
       hitSlop={12}
       style={styles.navHit}
     >
-      <Text style={[styles.navLink, bold && { fontWeight: '600' }]}>
+      <Text style={[styles.navLink, bold && { fontWeight: '600' }, disabled && { color: colors.faint }]}>
         {label}
       </Text>
     </Pressable>

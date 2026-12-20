@@ -19,10 +19,10 @@ def load_image(data: bytes) -> Image.Image:
     return image
 
 
-def preprocess(image: Image.Image) -> Image.Image:
+def _normalize(image: Image.Image) -> Image.Image:
+    """Undo EXIF rotation and scale so text is a size Tesseract reads well."""
     # Phone photos often carry rotation in EXIF instead of in the pixels.
-    image = ImageOps.exif_transpose(image)
-    image = image.convert("L")
+    image = ImageOps.exif_transpose(image).convert("RGB")
 
     shortest, longest = min(image.size), max(image.size)
     if shortest < MIN_SIDE_PX:
@@ -34,7 +34,31 @@ def preprocess(image: Image.Image) -> Image.Image:
     if scale != 1.0:
         size = (round(image.width * scale), round(image.height * scale))
         image = image.resize(size, Image.Resampling.LANCZOS)
-
-    image = ImageOps.autocontrast(image, cutoff=1)
-    image = image.filter(ImageFilter.SHARPEN)
     return image
+
+
+def _enhance(channel: Image.Image) -> Image.Image:
+    channel = ImageOps.autocontrast(channel, cutoff=1)
+    return channel.filter(ImageFilter.SHARPEN)
+
+
+def preprocess(image: Image.Image) -> Image.Image:
+    """One grayscale image, ready for OCR."""
+    return _enhance(_normalize(image).convert("L"))
+
+
+def preprocess_variants(image: Image.Image) -> list[tuple[str, Image.Image]]:
+    """Grayscale plus each colour channel on its own, all the same size.
+
+    Covers often put coloured text on a coloured background of about the same
+    brightness (navy on blue, pink on teal). Grayscale turns that into grey on
+    grey, but one of the R, G or B channels usually still has strong contrast.
+    """
+    rgb = _normalize(image)
+    red, green, blue = rgb.split()
+    return [
+        ("gray", _enhance(rgb.convert("L"))),
+        ("red", _enhance(red)),
+        ("green", _enhance(green)),
+        ("blue", _enhance(blue)),
+    ]

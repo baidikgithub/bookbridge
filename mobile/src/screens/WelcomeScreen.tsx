@@ -1,6 +1,9 @@
 import React from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Image,
+  type ImageSourcePropType,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { Icon, type IconName } from '../components';
+import { FadeIn } from '../components';
 import { colors, space } from '../constants/theme';
 
 // Onboarding palette, shared with the floating tab bar's green.
@@ -41,29 +44,40 @@ export function WelcomeScreen({
           importantForAccessibility="no-hide-descendants"
         >
           <View style={s.col}>
-            <Tile color={LILAC} height={196} icon="books" ink="#3B7D23" big />
-            <Tile color={MINT} height={124} icon="hand" ink="#3D6B5E" />
+            <Tile color={LILAC} height={196} image={PHOTOS.library} delay={0} />
+            <Tile color={MINT} height={124} image={PHOTOS.reader} delay={160} />
           </View>
           <View style={[s.col, s.colOffset]}>
-            <Tile color={PEACH} height={124} icon="heart" ink="#8A6A2E" />
-            <Tile color={BUTTER} height={180} icon="user" ink="#4A5068" big />
+            <Tile color={PEACH} height={124} image={PHOTOS.poster} delay={80} />
+            <Tile
+              color={BUTTER}
+              height={180}
+              image={PHOTOS.storytime}
+              delay={240}
+            />
           </View>
         </View>
 
-        <View style={s.badge}>
-          <Text style={s.badgeText}>Give or Collect Books</Text>
-        </View>
-        <Text style={s.hero} accessibilityRole="header">
-          Share a Book,{'\n'}Shape a Future
-        </Text>
-        <Text style={s.sub}>
-          Get donated books to the children who need them with Book Bridge.
-        </Text>
+        <FadeIn delay={380} style={s.center}>
+          <View style={s.badge}>
+            <Text style={s.badgeText}>Give or Collect Books</Text>
+          </View>
+        </FadeIn>
+        <FadeIn delay={460}>
+          <Text style={s.hero} accessibilityRole="header">
+            Share a Book,{'\n'}Shape a Future
+          </Text>
+        </FadeIn>
+        <FadeIn delay={540}>
+          <Text style={s.sub}>
+            Get donated books to the children who need them with Book Bridge.
+          </Text>
+        </FadeIn>
       </ScrollView>
 
-      <View style={s.pad}>
+      <FadeIn delay={640} style={s.pad}>
         <BigButton label="Get Started" color={GREEN} onPress={onGetStarted} />
-      </View>
+      </FadeIn>
     </View>
   );
 }
@@ -73,12 +87,17 @@ export function AuthChoiceScreen({
   top,
   bottom,
   onEmail,
+  onGoogle,
+  googleBusy,
   onSignIn,
   onBack,
 }: {
   top: number;
   bottom: number;
   onEmail: () => void;
+  // Absent when Google sign-in isn't set up for this build.
+  onGoogle?: () => void;
+  googleBusy?: boolean;
   onSignIn: () => void;
   onBack: () => void;
 }) {
@@ -103,60 +122,117 @@ export function AuthChoiceScreen({
       </Pressable>
 
       <View style={s.choiceBody}>
-        <Text style={s.hey}>Get started</Text>
-        <Text style={s.hero} accessibilityRole="header">
-          Welcome to{'\n'}Book Bridge
-        </Text>
+        <FadeIn scale={0.96} from={0} duration={500} style={s.choiceHero}>
+          <Image
+            source={PHOTOS.library}
+            style={s.choiceImage}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+          />
+          <View style={s.choiceCaption}>
+            <Text style={s.choiceCaptionText}>Books in, smiles out</Text>
+          </View>
+        </FadeIn>
+
+        <FadeIn delay={120}>
+          <Text style={s.hey}>Get started</Text>
+          <Text style={s.hero} accessibilityRole="header">
+            Welcome to{'\n'}Book Bridge
+          </Text>
+        </FadeIn>
 
         <View style={s.buttons}>
-          <BigButton
-            label="Continue with Email"
-            color={GREEN}
-            icon={<MailIcon />}
-            onPress={onEmail}
-          />
-          <BigButton
-            label="Continue with Google"
-            color={GREY_BTN}
-            icon={<GoogleIcon />}
-            onPress={() => unavailable('Google')}
-          />
-          <BigButton
-            label="Continue with Apple"
-            color={GREY_BTN}
-            icon={<AppleIcon />}
-            onPress={() => unavailable('Apple')}
-          />
+          <FadeIn delay={220}>
+            <BigButton
+              label="Continue with Email"
+              color={GREEN}
+              icon={<MailIcon />}
+              onPress={onEmail}
+            />
+          </FadeIn>
+          <FadeIn delay={290}>
+            <BigButton
+              label={
+                googleBusy ? 'Signing In with Google…' : 'Continue with Google'
+              }
+              color={GREY_BTN}
+              icon={
+                googleBusy ? (
+                  <ActivityIndicator color={FOREST} />
+                ) : (
+                  <GoogleIcon />
+                )
+              }
+              disabled={googleBusy}
+              onPress={onGoogle ?? (() => unavailable('Google'))}
+            />
+          </FadeIn>
+          <FadeIn delay={360}>
+            <BigButton
+              label="Continue with Apple"
+              color={GREY_BTN}
+              icon={<AppleIcon />}
+              onPress={() => unavailable('Apple')}
+            />
+          </FadeIn>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={onSignIn}
-          hitSlop={8}
-          style={s.signIn}
-        >
-          <Text style={s.legal}>
-            Already have an account? <Text style={s.legalStrong}>Sign In</Text>
-          </Text>
-        </Pressable>
+        <FadeIn delay={430}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onSignIn}
+            hitSlop={8}
+            style={s.signIn}
+          >
+            <Text style={s.legal}>
+              Already have an account?{' '}
+              <Text style={s.legalStrong}>Sign In</Text>
+            </Text>
+          </Pressable>
 
-        <Text style={[s.legal, s.terms]}>
-          By continuing you agree to our{' '}
-          <Text style={s.legalStrong}>Terms of Use</Text> and{' '}
-          <Text style={s.legalStrong}>Privacy Policy</Text>
-        </Text>
+          <Text style={[s.legal, s.terms]}>
+            By continuing you agree to our{' '}
+            <Text style={s.legalStrong}>Terms of Use</Text> and{' '}
+            <Text style={s.legalStrong}>Privacy Policy</Text>
+          </Text>
+        </FadeIn>
       </View>
     </View>
   );
 }
 
-function Tile({ color, height, icon, ink, big }: { color: string; height: number; icon: IconName; ink: string; big?: boolean }) {
+// Photos shared by the sign-in screens (the same ones as the Home feed; sources in constants/feed.ts).
+export const PHOTOS = {
+  library:
+    require('../assets/feed/childrens-library.jpg') as ImageSourcePropType,
+  reader: require('../assets/feed/girl-reading.jpg') as ImageSourcePropType,
+  poster: require('../assets/feed/book-week-poster.jpg') as ImageSourcePropType,
+  storytime: require('../assets/feed/girls-reading.jpg') as ImageSourcePropType,
+};
+
+// One photo in the welcome collage; the pastel colour shows while it loads.
+function Tile({
+  color,
+  height,
+  image,
+  delay,
+}: {
+  color: string;
+  height: number;
+  image: ImageSourcePropType;
+  delay: number;
+}) {
   return (
-    <View style={[s.tile, { backgroundColor: color, height }]}>
-      <View style={[s.tileBadge, big && s.tileBadgeBig]}>
-        <Icon name={icon} size={big ? 34 : 28} color={ink} strokeWidth={1.5} />
+    <FadeIn delay={delay} scale={0.9} from={10}>
+      <View style={[s.tile, { backgroundColor: color, height }]}>
+        <Image
+          source={image}
+          style={s.tileImage}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+        />
       </View>
-    </View>
+    </FadeIn>
   );
 }
 
@@ -164,17 +240,21 @@ function BigButton({
   label,
   color,
   icon,
+  disabled,
   onPress,
 }: {
   label: string;
   color: string;
   icon?: React.ReactNode;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, busy: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         s.big,
@@ -240,8 +320,8 @@ function AppleIcon() {
 }
 
 const s = StyleSheet.create({
-  tileBadge: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#FFFFFFB3', alignItems: 'center', justifyContent: 'center' },
-  tileBadgeBig: { width: 72, height: 72, borderRadius: 22 },
+  tileImage: { width: '100%', height: '100%' },
+  center: { alignItems: 'center' },
   root: { flex: 1, backgroundColor: '#FFFFFF' },
   pad: { paddingHorizontal: space.gutter },
   welcomeContent: {
@@ -258,7 +338,7 @@ const s = StyleSheet.create({
   },
   col: { width: 150, gap: space.md },
   colOffset: { marginTop: space.md },
-  tile: { borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  tile: { borderRadius: 28, overflow: 'hidden' },
   badge: {
     borderWidth: 1,
     borderColor: '#DCDDDA',
@@ -292,7 +372,12 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     gap: space.md,
   },
-  bigText: { fontSize: 17, fontWeight: '600', color: FOREST, letterSpacing: -0.2 },
+  bigText: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: FOREST,
+    letterSpacing: -0.2,
+  },
   back: {
     width: 44,
     height: 44,
@@ -316,7 +401,27 @@ const s = StyleSheet.create({
     textAlign: 'center',
     marginBottom: space.sm,
   },
-  buttons: { gap: space.md, marginTop: space.xl * 1.5 },
+  buttons: { gap: space.md, marginTop: space.xl },
+  choiceHero: {
+    flex: 1,
+    minHeight: 150,
+    maxHeight: 320,
+    marginBottom: space.xl,
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: LILAC,
+  },
+  choiceImage: { width: '100%', height: '100%' },
+  choiceCaption: {
+    position: 'absolute',
+    left: space.md,
+    bottom: space.md,
+    backgroundColor: '#FFFFFFE6',
+    borderRadius: 16,
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+  },
+  choiceCaptionText: { fontSize: 14, fontWeight: '600', color: FOREST },
   signIn: {
     alignSelf: 'center',
     minHeight: 44,

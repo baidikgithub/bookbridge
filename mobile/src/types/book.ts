@@ -51,3 +51,17 @@ export type ListResult = { data: Book[]; total: number; limit: number; offset: n
 
 // A local image picked or captured on the device, before upload.
 export type Photo = { uri: string; type?: string; fileName?: string };
+
+// What a barcode or cover scan found; any field may be missing. Mirrors server/internal/scan.
+export type ScanResult = {
+  isbn?: string;
+  title?: string;
+  author?: string;
+  subject?: string;
+  grade_from?: number;
+  grade_to?: number;
+  language?: string;
+  description?: string;
+  cover_url?: string;
+  source: 'lookup' | 'ocr' | 'ocr+lookup';
+};

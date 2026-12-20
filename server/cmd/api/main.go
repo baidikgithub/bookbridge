@@ -16,7 +16,9 @@ import (
 	"bookbridge/internal/database"
 	"bookbridge/internal/donation"
 	"bookbridge/internal/drive"
+	"bookbridge/internal/feed"
 	"bookbridge/internal/middleware"
+	"bookbridge/internal/scan"
 	"bookbridge/internal/school"
 	"bookbridge/internal/stats"
 	"bookbridge/internal/upload"
@@ -52,7 +54,10 @@ func run() error {
 	}
 
 	secret := []byte(cfg.JWTSecret)
-	authH := auth.NewHandler(pool, secret)
+	authH := auth.NewHandler(pool, secret, auth.GoogleConfig{
+		WebClientID:     cfg.GoogleWebClientID,
+		AndroidClientID: cfg.GoogleAndroidClientID,
+	})
 	uploadH, err := upload.NewHandler(cfg.UploadDir)
 	if err != nil {
 		return err
@@ -74,7 +79,9 @@ func run() error {
 		user.NewHandler(pool).Routes(r)
 		school.NewHandler(pool).Routes(r)
 		drive.NewHandler(pool).Routes(r)
+		feed.NewHandler(pool).Routes(r)
 		uploadH.Routes(r)
+		scan.NewHandler(cfg.OCRURL, cfg.GoogleBooksAPIKey).Routes(r)
 	})
 
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: r, ReadHeaderTimeout: 10 * time.Second}

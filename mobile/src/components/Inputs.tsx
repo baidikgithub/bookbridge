@@ -83,6 +83,119 @@ export function Stepper({ value, onChange, min = 1 }: { value: number; onChange:
 // Modals draw under the system bars, so leave room for Android's navigation bar and the iPhone home indicator.
 const SHEET_BOTTOM = Platform.OS === 'android' ? 56 : 34;
 
+// Bottom sheet listing options, with a checkmark on the selected one. With no selection it
+// works as an iOS-style action sheet; mark an option `destructive` to show it in red.
+export function OptionSheet<T extends string | number | undefined>({
+  visible,
+  title,
+  items,
+  selected,
+  showCheck = true,
+  onPick,
+  onClose,
+}: {
+  visible: boolean;
+  title: string;
+  items: { value: T; label: string; destructive?: boolean }[];
+  selected?: T;
+  showCheck?: boolean;
+  onPick: (v: T) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.sheetBackdrop} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { paddingBottom: SHEET_BOTTOM }]}>
+        <View style={styles.sheetHead}>
+          <Text style={type.headline}>{title}</Text>
+          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12}>
+            <Text style={[styles.navLink, { fontWeight: '600' }]}>{showCheck ? 'Done' : 'Cancel'}</Text>
+          </Pressable>
+        </View>
+        <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ paddingBottom: space.sm }}>
+          {items.map((o, i) => {
+            const on = showCheck && o.value === selected;
+            return (
+              <Pressable
+                key={String(o.value ?? 'none')}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => onPick(o.value)}
+                style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.field }]}>
+                <View style={[styles.rowMain, i < items.length - 1 && styles.separator]}>
+                  <Text
+                    style={[
+                      type.body,
+                      { flex: 1 },
+                      on && { color: colors.primary, fontWeight: '600' },
+                      o.destructive && { color: colors.danger },
+                    ]}>
+                    {o.label}
+                  </Text>
+                  {on ? <Text style={styles.check}>✓</Text> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+// iOS-style form row: label on the left, current value in grey and a chevron on the right.
+// Tapping it opens a sheet of options. Put it inside a Section.
+export function SelectRow<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+  noneLabel = 'None',
+  last,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T | undefined;
+  onChange: (v: T | undefined) => void;
+  noneLabel?: string; // first option, which clears the value
+  last?: boolean;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const current = options.find(o => o.value === value);
+  const items: { value: T | undefined; label: string }[] = [{ value: undefined, label: noneLabel }, ...options];
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${current?.label ?? noneLabel}`}
+        accessibilityHint="Opens a list of options"
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => pressed && { backgroundColor: colors.field }}>
+        <View style={styles.row}>
+          <View style={[styles.rowMain, !last && styles.separator]}>
+            <Text style={[type.body, { flex: 1 }]}>{label}</Text>
+            <Text style={[type.body, { color: current ? colors.muted : colors.faint, maxWidth: '60%' }]} numberOfLines={1}>
+              {current?.label ?? noneLabel}
+            </Text>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+        </View>
+      </Pressable>
+      <OptionSheet
+        visible={open}
+        title={label}
+        items={items}
+        selected={value}
+        onPick={v => {
+          onChange(v);
+          setOpen(false);
+        }}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
 // Compact filter button that opens a bottom sheet of options with a checkmark on the current one.
 export function Dropdown<T extends string | number>({
   label,
@@ -99,10 +212,6 @@ export function Dropdown<T extends string | number>({
 }) {
   const [open, setOpen] = React.useState(false);
   const current = options.find(o => o.value === value);
-  const pick = (v: T | undefined) => {
-    onChange(v);
-    setOpen(false);
-  };
   const items: { value: T | undefined; label: string }[] = [{ value: undefined, label: allLabel }, ...options];
 
   return (
@@ -121,36 +230,17 @@ export function Dropdown<T extends string | number>({
         </View>
         <Text style={[styles.dropdownCaret, current && { color: colors.primary }]}>⌄</Text>
       </Pressable>
-
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setOpen(false)} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: SHEET_BOTTOM }]}>
-          <View style={styles.sheetHead}>
-            <Text style={type.headline}>{label}</Text>
-            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} hitSlop={12}>
-              <Text style={[styles.navLink, { fontWeight: '600' }]}>Done</Text>
-            </Pressable>
-          </View>
-          <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ paddingBottom: space.sm }}>
-            {items.map((o, i) => {
-              const on = o.value === value;
-              return (
-                <Pressable
-                  key={String(o.value ?? 'all')}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => pick(o.value)}
-                  style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.field }]}>
-                  <View style={[styles.rowMain, i < items.length - 1 && styles.separator]}>
-                    <Text style={[type.body, { flex: 1 }, on && { color: colors.primary, fontWeight: '600' }]}>{o.label}</Text>
-                    {on ? <Text style={styles.check}>✓</Text> : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      </Modal>
+      <OptionSheet
+        visible={open}
+        title={label}
+        items={items}
+        selected={value}
+        onPick={v => {
+          onChange(v);
+          setOpen(false);
+        }}
+        onClose={() => setOpen(false)}
+      />
     </>
   );
 }

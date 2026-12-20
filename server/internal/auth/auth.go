@@ -34,17 +34,19 @@ type User struct {
 type Handler struct {
 	pool   *pgxpool.Pool
 	secret []byte
+	google GoogleConfig
 	log    *slog.Logger
 }
 
-func NewHandler(pool *pgxpool.Pool, secret []byte) *Handler {
-	return &Handler{pool: pool, secret: secret, log: slog.Default()}
+func NewHandler(pool *pgxpool.Pool, secret []byte, google GoogleConfig) *Handler {
+	return &Handler{pool: pool, secret: secret, google: google, log: slog.Default()}
 }
 
 // PublicRoutes need no token.
 func (h *Handler) PublicRoutes(r chi.Router) {
 	r.Post("/auth/register", h.register)
 	r.Post("/auth/login", h.login)
+	r.Post("/auth/google", h.googleSignIn)
 }
 
 // Routes need an authenticated user.
@@ -118,12 +120,12 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var u User
-	var hash string
+	var hash *string // nil for accounts that only sign in with Google
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT id, name, email, role, created_at, password_hash FROM users WHERE email = $1`,
 		strings.ToLower(strings.TrimSpace(in.Email)),
 	).Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.CreatedAt, &hash)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (hash == nil || bcrypt.CompareHashAndPassword([]byte(*hash), []byte(in.Password)) != nil)) {
 		writeError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}

@@ -4,3 +4,10 @@ __pycache__/
 .pytest_cache/
 samples/*
 !samples/.gitkeep
+
+# Evaluation images: catalogue covers are copyrighted; add your own phone photos here too.
+eval/images/*
+!eval/images/.gitkeep
+# Saved evaluation results
+eval/*.json
+!eval/labels.json

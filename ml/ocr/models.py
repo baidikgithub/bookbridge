@@ -10,6 +10,20 @@ class Line:
     text: str
     confidence: float  # mean word confidence, 0-100
     height: float  # mean word height in pixels; larger text is likely the title
+    # Bounding box of the whole line, in pixels of the preprocessed image.
+    left: int = 0
+    top: int = 0
+    width: int = 0
+    box_height: int = 0
+    source: str = "gray"  # which image variant the line was read from
+
+    @property
+    def right(self) -> int:
+        return self.left + self.width
+
+    @property
+    def bottom(self) -> int:
+        return self.top + self.box_height
 
 
 @dataclass

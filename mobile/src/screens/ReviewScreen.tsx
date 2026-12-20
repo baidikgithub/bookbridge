@@ -1,17 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { launchCamera, launchImageLibrary, type ImagePickerResponse } from 'react-native-image-picker';
 import { api, ApiError } from '../api';
-import { Banner, Chip, Dropdown, Field, NavBar, PrimaryButton, Section, SectionLabel, Stepper, TextButton } from '../components';
+import { Banner, Field, Icon, NavBar, OptionSheet, PrimaryButton, Section, SelectRow, Stepper, TextButton } from '../components';
 import { CONDITIONS, SUBJECTS } from '../constants';
 import { colors, hairline, radius, space, type } from '../constants/theme';
 import { useAsync } from '../hooks';
-import type { Nav, Photo } from '../types';
+import type { Nav, Photo, ScanResult } from '../types';
 
 const SUBJECT_OPTIONS = SUBJECTS.map(x => ({ value: x, label: x }));
 const CONDITION_OPTIONS = CONDITIONS.map(x => ({ value: x, label: x }));
+// Kindergarten (0) to grade 12, picked from a list so the numbers are always valid.
+const GRADE_OPTIONS = Array.from({ length: 13 }, (_, g) => ({ value: g, label: g === 0 ? 'Kindergarten' : `Grade ${g}` }));
 
-// New-book form. Fields start empty; AI recognition will prefill them once it exists.
+// New-book form. A scanned barcode or cover photo prefills the empty fields; the person checks and saves.
 export function ReviewScreen({
   nav,
   top,
@@ -41,6 +43,72 @@ export function ReviewScreen({
   const [saving, setSaving] = useState<false | 'photo' | 'book'>(false);
   const [error, setError] = useState<string | null>(null);
   const [duplicateId, setDuplicateId] = useState<number | null>(null);
+  // Cover image from the book catalogue, used when there's no photo of our own.
+  const [catalogCover, setCatalogCover] = useState<string | null>(null);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [scan, setScan] = useState<{ tone: 'notice' | 'ok'; text: string } | null>(null);
+  const scanId = useRef(0); // ignores a scan that finishes after a newer one started
+
+  // Fills only fields that are still empty, so nothing the person typed is overwritten.
+  const prefill = (r: ScanResult) => {
+    const keep = (value: string | undefined) => (prev: string) => (prev.trim() === '' && value ? value : prev);
+    setTitle(keep(r.title));
+    setAuthor(keep(r.author));
+    setIsbn(keep(r.isbn));
+    setDescription(keep(r.description));
+    setGradeFrom(keep(r.grade_from?.toString()));
+    setGradeTo(keep(r.grade_to?.toString()));
+    // Language starts as "English"; only replace that default.
+    setLanguage(prev => (r.language && prev.trim() === 'English' ? r.language : prev));
+    if (r.subject && (SUBJECTS as readonly string[]).includes(r.subject)) {
+      setSubject(prev => prev ?? r.subject!);
+    }
+    if (r.cover_url) {
+      setCatalogCover(r.cover_url);
+    }
+  };
+
+  const runScan = async (kind: 'isbn' | 'cover', work: () => Promise<ScanResult>) => {
+    const id = ++scanId.current;
+    setScan({ tone: 'notice', text: kind === 'isbn' ? 'Looking up this ISBN…' : 'Reading the cover…' });
+    try {
+      const r = await work();
+      if (id !== scanId.current) {
+        return;
+      }
+      prefill(r);
+      const found = r.title || r.author || r.isbn;
+      setScan(
+        !found
+          ? { tone: 'notice', text: 'Couldn’t pick out any details. Fill them in below.' }
+          : r.source === 'ocr'
+            ? { tone: 'notice', text: 'Filled in from the cover photo. Text recognition can misread covers, so check each field.' }
+            : { tone: 'ok', text: 'Filled in from the book catalogue. Check the details before saving.' },
+      );
+    } catch (e) {
+      if (id !== scanId.current) {
+        return;
+      }
+      const notFound = e instanceof ApiError && e.status === 404;
+      setScan({
+        tone: 'notice',
+        text: notFound
+          ? 'This ISBN isn’t in the book catalogue. Fill in the details below.'
+          : `Couldn’t ${kind === 'isbn' ? 'look up the ISBN' : 'read the cover'} (${e instanceof Error ? e.message : String(e)}). Fill in the details below.`,
+      });
+    }
+  };
+  const scanCover = (p: Photo) => runScan('cover', () => api.scanCover(p));
+
+  // Prefill once from whatever the Scan screen passed in.
+  useEffect(() => {
+    if (scannedIsbn) {
+      runScan('isbn', () => api.lookupIsbn(scannedIsbn));
+    } else if (initialPhoto) {
+      scanCover(initialPhoto);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Both open in place, so anything already typed in the form is kept.
   const opts = { mediaType: 'photo', maxWidth: 1600, maxHeight: 1600, quality: 0.8 } as const;
@@ -49,7 +117,9 @@ export function ReviewScreen({
   const applyPicked = (res: ImagePickerResponse) => {
     const a = res.assets?.[0];
     if (a?.uri) {
-      setPhoto({ uri: a.uri, type: a.type, fileName: a.fileName });
+      const p = { uri: a.uri, type: a.type, fileName: a.fileName };
+      setPhoto(p);
+      scanCover(p);
     } else if (res.errorMessage) {
       setError(res.errorMessage);
     }
@@ -65,11 +135,15 @@ export function ReviewScreen({
       setError('Title is required.');
       return;
     }
+    if (gradeFrom !== '' && gradeTo !== '' && Number(gradeFrom) > Number(gradeTo)) {
+      setError('“Grade From” can’t be higher than “Grade To”.');
+      return;
+    }
     setSaving(photo ? 'photo' : 'book');
     setError(null);
     setDuplicateId(null);
     try {
-      const coverUrl = photo ? await api.uploadImage(photo) : undefined;
+      const coverUrl = photo ? await api.uploadImage(photo) : catalogCover ?? undefined;
       setSaving('book');
       const book = await api.createBook({
         title: title.trim(),
@@ -97,13 +171,32 @@ export function ReviewScreen({
     }
   };
 
+  const canAdd = title.trim() !== '' && !saving;
+  const cover = photo?.uri ?? catalogCover ?? undefined;
+  const photoActions = [
+    { value: 'take', label: 'Take Photo' },
+    { value: 'pick', label: 'Choose from Library' },
+    ...(photo || catalogCover ? [{ value: 'remove', label: 'Remove Photo', destructive: true }] : []),
+  ];
+  const onPhotoAction = (a: string) => {
+    setPhotoMenu(false);
+    if (a === 'take') {
+      takePhoto();
+    } else if (a === 'pick') {
+      pickPhoto();
+    } else {
+      setPhoto(undefined);
+      setCatalogCover(null);
+    }
+  };
+
   return (
     <KeyboardAvoidingView style={[s.root, { paddingTop: top }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <NavBar
         title="New Book"
         onBack={nav.back}
         backLabel="Cancel"
-        right={<TextButton label={saving ? 'Saving…' : 'Save'} bold onPress={save} />}
+        right={<TextButton label={saving ? 'Adding…' : 'Add'} bold disabled={!canAdd} onPress={save} />}
       />
 
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -114,31 +207,26 @@ export function ReviewScreen({
           />
         )}
         {error && <Banner tone="error" text={error} />}
+        {scan && <Banner tone={scan.tone} text={scan.text} />}
 
-        <Section header="Cover photo">
-          <View style={s.photoRow}>
-            {photo ? (
-              <Image source={{ uri: photo.uri }} style={s.photo} resizeMode="cover" accessibilityLabel="Cover photo" />
+        {/* Cover, centred like the photo on an iOS contact card */}
+        <View style={s.coverBlock}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={cover ? 'Cover photo. Change or remove it' : 'Add a cover photo'}
+            onPress={() => setPhotoMenu(true)}
+            style={({ pressed }) => [s.cover, pressed && s.pressed]}
+          >
+            {cover ? (
+              <Image source={{ uri: cover }} style={s.coverImage} resizeMode="cover" />
             ) : (
-              <View style={[s.photo, s.photoEmpty]}>
-                <Text style={type.caption}>No photo</Text>
-              </View>
+              <Icon name="photo" size={34} color={colors.faint} />
             )}
-            <View style={{ flex: 1, gap: space.sm }}>
-              <Pressable accessibilityRole="button" onPress={takePhoto} hitSlop={8}>
-                <Text style={s.link}>{photo ? 'Retake Photo' : 'Take Photo'}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={pickPhoto} hitSlop={8}>
-                <Text style={s.link}>Choose from Library</Text>
-              </Pressable>
-              {photo && (
-                <Pressable accessibilityRole="button" onPress={() => setPhoto(undefined)} hitSlop={8}>
-                  <Text style={[s.link, { color: colors.danger }]}>Remove Photo</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        </Section>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setPhotoMenu(true)} hitSlop={8}>
+            <Text style={s.coverLink}>{cover ? 'Edit Photo' : 'Add Photo'}</Text>
+          </Pressable>
+        </View>
 
         <Section header="Book">
           <Field label="Title" value={title} onChange={setTitle} placeholder="Required" autoCapitalize="words" />
@@ -147,46 +235,43 @@ export function ReviewScreen({
           <Field label="Language" value={language} onChange={setLanguage} placeholder="English" last />
         </Section>
 
-        <Section header="Stock" footer="Grades run from 0 (kindergarten) to 12.">
-          <Field label="Grade from" value={gradeFrom} onChange={setGradeFrom} placeholder="e.g. 7" keyboard="number-pad" />
-          <Field label="Grade to" value={gradeTo} onChange={setGradeTo} placeholder="e.g. 9" keyboard="number-pad" />
+        <Section header="Details">
+          <SelectRow label="Subject" options={SUBJECT_OPTIONS} value={subject ?? undefined} onChange={v => setSubject(v ?? null)} />
+          <SelectRow label="Condition" options={CONDITION_OPTIONS} value={condition ?? undefined} onChange={v => setCondition(v ?? null)} last />
+        </Section>
+
+        <Section header="Stock" footer="Grades run from kindergarten to 12.">
+          <SelectRow
+            label="Grade From"
+            options={GRADE_OPTIONS}
+            noneLabel="Not set"
+            value={gradeFrom === '' ? undefined : Number(gradeFrom)}
+            onChange={v => setGradeFrom(v === undefined ? '' : String(v))}
+          />
+          <SelectRow
+            label="Grade To"
+            options={GRADE_OPTIONS}
+            noneLabel="Not set"
+            value={gradeTo === '' ? undefined : Number(gradeTo)}
+            onChange={v => setGradeTo(v === undefined ? '' : String(v))}
+          />
           <View style={s.qtyRow}>
-            <Text style={type.body}>Quantity</Text>
-            <View style={s.qtyRight}>
-              <Text style={[type.body, s.qty]}>{qty}</Text>
-              <Stepper value={qty} onChange={setQty} />
-            </View>
+            <Text style={[type.body, s.flex]}>Quantity</Text>
+            <Text style={[type.body, s.qty]}>{qty}</Text>
+            <Stepper value={qty} onChange={setQty} />
           </View>
         </Section>
 
-        <View style={s.dropdownRow}>
-          <Dropdown
-            label="Subject"
-            allLabel="Choose a subject"
-            options={SUBJECT_OPTIONS}
-            value={subject ?? undefined}
-            onChange={v => setSubject(v ?? null)}
-          />
-        </View>
-        <View style={s.dropdownRow}>
-          <Dropdown
-            label="Condition"
-            allLabel="Choose condition"
-            options={CONDITION_OPTIONS}
-            value={condition ?? undefined}
-            onChange={v => setCondition(v ?? null)}
-          />
-        </View>
-
         {(drives.data?.length ?? 0) > 0 && (
-          <View>
-            <SectionLabel>Collection drive</SectionLabel>
-            <View style={s.chips}>
-              {drives.data!.map(d => (
-                <Chip key={d.id} label={d.name} selected={driveId === d.id} onPress={() => setDriveId(driveId === d.id ? null : d.id)} />
-              ))}
-            </View>
-          </View>
+          <Section header="Collection drive">
+            <SelectRow
+              label="Drive"
+              options={drives.data!.map(d => ({ value: d.id, label: d.name }))}
+              value={driveId ?? undefined}
+              onChange={v => setDriveId(v ?? null)}
+              last
+            />
+          </Section>
         )}
 
         <Section header="Description">
@@ -203,8 +288,17 @@ export function ReviewScreen({
       </ScrollView>
 
       <View style={[s.footer, { paddingBottom: bottom + space.md }]}>
-        <PrimaryButton label={saving === 'photo' ? 'Uploading photo…' : saving ? 'Saving…' : 'Add to Inventory'} onPress={save} disabled={!!saving} />
+        <PrimaryButton label={saving === 'photo' ? 'Uploading photo…' : saving ? 'Adding…' : 'Add'} onPress={save} disabled={!canAdd} />
       </View>
+
+      <OptionSheet
+        visible={photoMenu}
+        title="Cover Photo"
+        items={photoActions}
+        showCheck={false}
+        onPick={onPhotoAction}
+        onClose={() => setPhotoMenu(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -212,15 +306,22 @@ export function ReviewScreen({
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: space.gutter, paddingTop: space.sm, gap: space.xl },
-  qtyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, minHeight: 50 },
-  qtyRight: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  qty: { minWidth: 20, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  dropdownRow: { flexDirection: 'row', gap: space.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingHorizontal: space.xs },
-  desc: { minHeight: 88, fontSize: 17, lineHeight: 22, color: colors.ink, padding: space.lg, paddingTop: space.md, textAlignVertical: 'top' },
-  photoRow: { flexDirection: 'row', gap: space.lg, alignItems: 'center', padding: space.md, paddingLeft: space.lg },
-  photo: { width: 72, height: 100, borderRadius: radius.sm, backgroundColor: colors.field },
-  photoEmpty: { alignItems: 'center', justifyContent: 'center' },
-  link: { fontSize: 17, color: colors.primary },
-  footer: { paddingHorizontal: space.gutter, paddingTop: space.md, borderTopWidth: hairline, borderTopColor: colors.line },
+  flex: { flex: 1 },
+  pressed: { opacity: 0.7 },
+  coverBlock: { alignItems: 'center', gap: space.sm, paddingTop: space.sm },
+  cover: {
+    width: 104,
+    height: 144,
+    borderRadius: radius.md,
+    backgroundColor: colors.field,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  coverImage: { width: '100%', height: '100%' },
+  coverLink: { fontSize: 15, fontWeight: '600', color: colors.primary },
+  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, minHeight: 50 },
+  qty: { minWidth: 20, textAlign: 'right', fontVariant: ['tabular-nums'], color: colors.muted },
+  desc: { minHeight: 96, fontSize: 17, lineHeight: 22, color: colors.ink, padding: space.lg, paddingTop: space.md, textAlignVertical: 'top' },
+  footer: { paddingHorizontal: space.gutter, paddingTop: space.md, borderTopWidth: hairline, borderTopColor: colors.line, backgroundColor: colors.bg },
 });

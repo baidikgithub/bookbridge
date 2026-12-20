@@ -17,6 +17,7 @@ import { DetailScreen } from './src/screens/DetailScreen';
 import { DonationsScreen } from './src/screens/DonationsScreen';
 import { UsersScreen } from './src/screens/UsersScreen';
 import { DrivesScreen } from './src/screens/DrivesScreen';
+import { FeedProvider } from './src/state/feed';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { MyBooksScreen } from './src/screens/MyBooksScreen';
 import { HistoryScreen } from './src/screens/HistoryScreen';
@@ -70,17 +71,29 @@ function AppContent() {
     );
   }
   return (
-    <SignedIn
-      user={user}
-      onSignOut={() => {
-        session.set(null);
-        setUser(null);
-      }}
-    />
+    // Keyed by user, so signing in as someone else starts with their own likes and saves.
+    <FeedProvider key={user.id}>
+      <SignedIn
+        user={user}
+        onUserChange={setUser}
+        onSignOut={() => {
+          session.set(null);
+          setUser(null);
+        }}
+      />
+    </FeedProvider>
   );
 }
 
-function SignedIn({ user, onSignOut }: { user: User; onSignOut: () => void }) {
+function SignedIn({
+  user,
+  onUserChange,
+  onSignOut,
+}: {
+  user: User;
+  onUserChange: (u: User) => void;
+  onSignOut: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const tabs = tabsFor(user);
   const root = homeTab(user);
@@ -153,7 +166,7 @@ function SignedIn({ user, onSignOut }: { user: User; onSignOut: () => void }) {
       <StatusBar barStyle={route.name === 'Scan' ? 'light-content' : 'dark-content'} />
       <View style={styles.container}>
         {route.name === 'Home' && <HomeScreen nav={nav} user={user} top={top} />}
-        {route.name === 'Profile' && <ProfileScreen nav={nav} user={user} onSignOut={onSignOut} top={top} />}
+        {route.name === 'Profile' && <ProfileScreen nav={nav} user={user} onUserChange={onUserChange} onSignOut={onSignOut} top={top} />}
         {route.name === 'Inventory' && <InventoryScreen nav={nav} top={top} />}
         {route.name === 'Reports' && <ReportsScreen top={top} />}
         {route.name === 'Scan' && <ScanScreen nav={nav} top={top} bottom={bottom} />}

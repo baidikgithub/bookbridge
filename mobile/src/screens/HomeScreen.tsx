@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -10,26 +10,30 @@ import {
 } from 'react-native';
 import { api } from '../api';
 import {
-  Bar,
   CategoryRail,
   Chip,
-  Cover,
   FeaturedBookCard,
+  createScrollSignal,
   Icon,
-  Row,
-  Section,
+  PostCard,
+  StoryAvatar,
+  StoryViewer,
+  type Story,
+  PromoCarousel,
+  runFeedAction,
+  ScrollSignalProvider,
   StateView,
   type CategoryItem,
 } from '../components';
-import { colors, space, type } from '../constants/theme';
+import { POSTS, PROMOS, type FeedAction } from '../constants/feed';
+import { colors, space } from '../constants/theme';
 import { useAsync } from '../hooks';
+import { useFeed } from '../state/feed';
 import type { Nav, User } from '../types';
 import {
-  coverColor,
-  donationPerson,
-  gradeLabel,
+  canOpen,
   initials,
-  shortDate,
+  tabsFor,
 } from '../utils';
 
 // Muted tints for the Services cards: a soft background with a deeper icon colour.
@@ -52,15 +56,10 @@ export function HomeScreen({
 }) {
   const { data, error, loading, reload } = useAsync(
     () =>
-      Promise.all([
-        api.stats(1),
-        api.listBooks({ limit: 3 }),
-        api.listDonations({ limit: 3 }),
-      ]).then(([stats, books, donations]) => ({
-        stats,
-        recent: books.data,
-        donations: donations.data,
-      })),
+      // Stats feed the subject chips and Services counts; one donation is enough for the bell dot.
+      Promise.all([api.stats(1), api.listDonations({ limit: 1 })]).then(
+        ([stats, donations]) => ({ stats, donations: donations.data }),
+      ),
     [],
   );
   // Featured books, narrowed by the subject chip. Books with copies left come first.
@@ -78,11 +77,36 @@ export function HomeScreen({
   };
 
   const stats = data?.stats ?? null;
-  const recent = data?.recent ?? [];
   const donations = data?.donations ?? [];
-  const topSubjects = stats?.by_subject.slice(0, 4) ?? [];
-  const max = topSubjects[0]?.count || 1;
   const admin = user.role === 'admin';
+  // Lets feed videos know the page scrolled, so they play only while on screen.
+  const scrollSignal = useRef(createScrollSignal()).current;
+  const onFeedAction = (a: FeedAction) => runFeedAction(nav, a);
+  // Hide post buttons that lead somewhere this user can't go (e.g. Add for volunteers).
+  const canRun = (a: FeedAction) =>
+    a.type === 'tab'
+      ? tabsFor(user).includes(a.tab)
+      : a.type === 'route'
+      ? canOpen(user, a.route.name)
+      : true;
+  const promos = PROMOS.filter(p => canRun(p.action));
+
+  // Stories: one per author, with their posts in feed order. Unseen stories come first.
+  const feed = useFeed();
+  const [storyIndex, setStoryIndex] = useState<number | null>(null);
+  const stories = useMemo(() => {
+    const byAuthor = new Map<string, Story>();
+    for (const post of POSTS) {
+      const story = byAuthor.get(post.author.name) ?? { author: post.author, posts: [] };
+      story.posts.push(post);
+      byAuthor.set(post.author.name, story);
+    }
+    const all = [...byAuthor.values()];
+    const seen = (st: Story) => st.posts.every(p => feed.isViewed(p.id));
+    return [...all.filter(st => !seen(st)), ...all.filter(seen)];
+    // Keep the order fixed while the viewer is open, so moving through stories doesn't reshuffle them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feed.ready, storyIndex === null]);
   const firstName = user.name.split(/\s+/)[0] || user.name;
 
   const shortcuts: CategoryItem[] = [
@@ -146,211 +170,167 @@ export function HomeScreen({
   ];
 
   return (
-    <ScrollView
-      style={s.root}
-      contentContainerStyle={[s.content, { paddingTop: top }]}
-      refreshControl={
-        <RefreshControl refreshing={loading && !!data} onRefresh={refresh} />
-      }
-    >
-      <View style={s.body}>
-        <View style={s.header}>
-          <View style={s.greeting}>
-            <Text style={s.welcome}>Welcome,</Text>
-            <Text style={s.name} numberOfLines={1}>
-              {firstName} 👋
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Recent activity"
-            onPress={() => nav.push({ name: 'Donations' })}
-            style={({ pressed }) => [s.circle, pressed && s.pressed]}
-          >
-            <Icon name="bell" size={22} />
-            {donations.length > 0 && <View style={s.dot} />}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Profile"
-            onPress={() => nav.tab('Profile')}
-            style={({ pressed }) => [s.avatar, pressed && s.pressed]}
-          >
-            <Text style={s.avatarText}>{initials(user.name) || '?'}</Text>
-          </Pressable>
-        </View>
-
-        <Pressable
-          accessibilityRole={admin ? 'button' : undefined}
-          disabled={!admin}
-          onPress={() => nav.tab('Reports')}
-          style={({ pressed }) => [s.impact, pressed && s.pressed]}
-        >
-          <View style={s.impactArt} pointerEvents="none">
-            <Icon name="books" size={150} color="#16330B26" strokeWidth={0.9} />
-          </View>
-          <Text style={s.impactLabel}>Your total impact</Text>
-          <Text style={s.impactValue}>
-            {stats ? `${stats.donated.toLocaleString()} donated` : '—'}
-          </Text>
-          <Text style={s.impactSub}>
-            {stats
-              ? `${stats.total.toLocaleString()} books collected · ${stats.available.toLocaleString()} available`
-              : 'Loading…'}
-          </Text>
-        </Pressable>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={s.bleed}
-          contentContainerStyle={s.chips}
-        >
-          <Chip
-            label="All"
-            selected={!subject}
-            onPress={() => setSubject(undefined)}
-          />
-          {(stats?.by_subject ?? []).map(x => (
-            <Chip
-              key={x.label}
-              label={x.label}
-              selected={subject === x.label}
-              onPress={() =>
-                setSubject(subject === x.label ? undefined : x.label)
-              }
-            />
-          ))}
-        </ScrollView>
-
-        <View style={s.featured}>
-          <View style={s.featuredHead}>
-            <Text style={s.featuredTitle}>Featured</Text>
+    <ScrollSignalProvider value={scrollSignal}>
+      <ScrollView
+        style={s.root}
+        contentContainerStyle={[s.content, { paddingTop: top }]}
+        onScroll={scrollSignal.emit}
+        scrollEventThrottle={100}
+        refreshControl={
+          <RefreshControl refreshing={loading && !!data} onRefresh={refresh} />
+        }
+      >
+        <View style={s.body}>
+          <View style={s.header}>
+            <View style={s.greeting}>
+              <Text style={s.welcome}>Welcome,</Text>
+              <Text style={s.name} numberOfLines={1}>
+                {firstName} 👋
+              </Text>
+            </View>
             <Pressable
               accessibilityRole="button"
-              onPress={() => nav.tab('Inventory')}
-              hitSlop={8}
+              accessibilityLabel="Recent activity"
+              onPress={() => nav.push({ name: 'Donations' })}
+              style={({ pressed }) => [s.circle, pressed && s.pressed]}
             >
-              <Text style={s.seeAll}>See all</Text>
+              <Icon name="bell" size={22} />
+              {donations.length > 0 && <View style={s.dot} />}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+              onPress={() => nav.tab('Profile')}
+              style={({ pressed }) => [s.avatar, pressed && s.pressed]}
+            >
+              <Text style={s.avatarText}>{initials(user.name) || '?'}</Text>
             </Pressable>
           </View>
-          {featured.data?.data.length ? (
+
+          <PromoCarousel promos={promos} onAction={onFeedAction} />
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={s.bleed}
+            contentContainerStyle={s.chips}
+          >
+            <Chip
+              label="All"
+              selected={!subject}
+              onPress={() => setSubject(undefined)}
+            />
+            {(stats?.by_subject ?? []).map(x => (
+              <Chip
+                key={x.label}
+                label={x.label}
+                selected={subject === x.label}
+                onPress={() =>
+                  setSubject(subject === x.label ? undefined : x.label)
+                }
+              />
+            ))}
+          </ScrollView>
+
+          <View style={s.featured}>
+            <View style={s.featuredHead}>
+              <Text style={s.featuredTitle}>Featured</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => nav.tab('Inventory')}
+                hitSlop={8}
+              >
+                <Text style={s.seeAll}>See all</Text>
+              </Pressable>
+            </View>
+            {featured.data?.data.length ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={s.bleed}
+                contentContainerStyle={s.carousel}
+                decelerationRate="fast"
+                snapToInterval={cardWidth + space.md}
+              >
+                {featured.data.data.map(b => (
+                  <FeaturedBookCard
+                    key={b.id}
+                    book={b}
+                    width={cardWidth}
+                    onPress={() => nav.push({ name: 'Detail', bookId: b.id })}
+                  />
+                ))}
+              </ScrollView>
+            ) : (
+              <StateView
+                loading={featured.loading}
+                error={featured.error}
+                onRetry={featured.reload}
+                empty={
+                  subject
+                    ? `You don’t own any ${subject} books yet.`
+                    : 'No books have been donated to you yet.'
+                }
+              />
+            )}
+          </View>
+
+          <CategoryRail title="Services" items={shortcuts} />
+
+          {/* By subject, Recently added and Recent donations are on the Profile screen. */}
+          {error && !stats && (
+            <StateView error={error} onRetry={reload} />
+          )}
+
+          <View style={s.feed}>
+            <View style={s.feedHeading}>
+              <Text style={s.feedTitle} accessibilityRole="header">Community</Text>
+              <Icon name="heart" size={24} />
+            </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              style={s.bleed}
-              contentContainerStyle={s.carousel}
-              decelerationRate="fast"
-              snapToInterval={cardWidth + space.md}
+              contentContainerStyle={s.stories}
+              accessibilityLabel="Community stories"
             >
-              {featured.data.data.map(b => (
-                <FeaturedBookCard
-                  key={b.id}
-                  book={b}
-                  width={cardWidth}
-                  onPress={() => nav.push({ name: 'Detail', bookId: b.id })}
-                />
-              ))}
+              {stories.map((story, i) => {
+                const seen = story.posts.every(p => feed.isViewed(p.id));
+                const name = story.author.handle ?? story.author.name;
+                return (
+                  <Pressable
+                    key={story.author.name}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name}'s story${seen ? ', seen' : ''}`}
+                    onPress={() => setStoryIndex(i)}
+                    style={({ pressed }) => [s.story, pressed && s.pressed]}
+                  >
+                    <StoryAvatar author={story.author} size={58} seen={seen} />
+                    <Text style={[s.storyName, seen && s.storyNameSeen]} numberOfLines={1}>
+                      {name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </ScrollView>
-          ) : (
-            <StateView
-              loading={featured.loading}
-              error={featured.error}
-              onRetry={featured.reload}
-              empty={
-                subject
-                  ? `You don’t own any ${subject} books yet.`
-                  : 'No books have been donated to you yet.'
-              }
-            />
-          )}
+            {POSTS.map(p => (
+              <PostCard
+                key={p.id}
+                post={p}
+                onAction={onFeedAction}
+                canRun={canRun}
+              />
+            ))}
+          </View>
         </View>
-
-        <CategoryRail title="Services" items={shortcuts} />
-
-        {!stats ? (
-          <StateView loading={loading} error={error} onRetry={reload} />
-        ) : stats.titles === 0 ? (
-          <StateView empty="No books yet. Add your first book to get started." />
-        ) : (
-          <>
-            <Section
-              header="By subject"
-              action={admin ? { label: 'Reports', onPress: () => nav.tab('Reports') } : undefined}
-            >
-              <View style={s.subjects}>
-                {topSubjects.map(({ label, count }) => (
-                  <View key={label} style={s.subjectRow}>
-                    <Text
-                      style={[type.subhead, s.subjectName]}
-                      numberOfLines={1}
-                    >
-                      {label}
-                    </Text>
-                    <Bar pct={(count / max) * 100} />
-                    <Text style={[type.subhead, s.subjectNum]}>
-                      {count.toLocaleString()}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </Section>
-
-            <Section
-              header="Recently added"
-              action={{ label: 'See All', onPress: () => nav.tab('Inventory') }}
-            >
-              {recent.map((b, i) => (
-                <Row
-                  key={b.id}
-                  leading={
-                    <Cover
-                      color={coverColor(b)}
-                      uri={b.cover_url}
-                      w={32}
-                      h={44}
-                    />
-                  }
-                  title={b.title}
-                  subtitle={`${b.subject ?? 'No subject'} · ${gradeLabel(
-                    b,
-                  )} · ×${b.quantity}`}
-                  onPress={() => nav.push({ name: 'Detail', bookId: b.id })}
-                  last={i === recent.length - 1}
-                />
-              ))}
-            </Section>
-
-            <Section
-              header="Recent donations"
-              action={{
-                label: 'See All',
-                onPress: () => nav.push({ name: 'Donations' }),
-              }}
-            >
-              {donations.length === 0 ? (
-                <Row title="No donations recorded yet" />
-              ) : (
-                donations.map((d, i) => (
-                  <Row
-                    key={d.id}
-                    title={d.book_title}
-                    subtitle={`${donationPerson(d)} · Grade ${d.grade} · ${
-                      d.school
-                    }`}
-                    value={shortDate(d.donated_on)}
-                    onPress={() =>
-                      nav.push({ name: 'Detail', bookId: d.book_id })
-                    }
-                    last={i === donations.length - 1}
-                  />
-                ))
-              )}
-            </Section>
-          </>
-        )}
-      </View>
-    </ScrollView>
+      </ScrollView>
+      <StoryViewer
+        stories={stories}
+        start={storyIndex}
+        onClose={() => setStoryIndex(null)}
+        onAction={onFeedAction}
+        canRun={canRun}
+      />
+    </ScrollSignalProvider>
   );
 }
 
@@ -401,28 +381,16 @@ const s = StyleSheet.create({
   },
   avatarText: { fontSize: 16, fontWeight: '600', color: colors.onPrimary },
   pressed: { opacity: 0.8 },
-  impact: {
-    backgroundColor: colors.primaryFill,
-    borderRadius: 24,
-    padding: space.xl,
-    paddingVertical: space.xl + 4,
-    overflow: 'hidden',
-    gap: 4,
-  },
-  impactArt: { position: 'absolute', right: -6, bottom: -18 },
-  impactLabel: { fontSize: 15, color: colors.onPrimary, opacity: 0.8 },
-  impactValue: {
-    fontSize: 32,
-    lineHeight: 38,
-    fontWeight: '800',
-    color: colors.onPrimary,
-    letterSpacing: -0.6,
-    fontVariant: ['tabular-nums'],
-  },
-  impactSub: { fontSize: 15, color: colors.onPrimary, opacity: 0.8 },
   bleed: { marginHorizontal: -space.gutter },
   chips: { gap: space.sm, paddingHorizontal: space.gutter },
   featured: { gap: space.md },
+  feed: { marginHorizontal: -space.gutter, backgroundColor: colors.surface, gap: 0 },
+  feedHeading: { minHeight: 52, paddingHorizontal: space.gutter, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  feedTitle: { fontSize: 22, fontWeight: '700', color: colors.ink, letterSpacing: -0.3 },
+  stories: { gap: space.md, paddingHorizontal: space.gutter, paddingTop: space.xs, paddingBottom: space.md },
+  story: { width: 74, alignItems: 'center', gap: 4 },
+  storyName: { maxWidth: 74, fontSize: 12, color: colors.ink },
+  storyNameSeen: { color: colors.muted },
   featuredHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -436,13 +404,4 @@ const s = StyleSheet.create({
   },
   seeAll: { fontSize: 15, fontWeight: '600', color: colors.primary },
   carousel: { gap: space.md, paddingHorizontal: space.gutter },
-  subjects: { padding: space.lg, gap: space.md },
-  subjectRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  subjectName: { width: 110 },
-  subjectNum: {
-    width: 44,
-    textAlign: 'right',
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
 });

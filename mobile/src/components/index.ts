@@ -12,3 +12,6 @@ export * from './CategoryCard';
 export * from './HomeHeader';
 export * from './Icon';
 export * from './FeaturedBookCard';
+export * from './Feed';
+export * from './Motion';
+export * from './StoryViewer';

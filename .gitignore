@@ -4,3 +4,6 @@
 !.env.example
 /server/api
 /server/uploads/
+
+# Google sign-in
+server/credentials.json

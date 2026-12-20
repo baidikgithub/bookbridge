@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   BackHandler,
+  Image,
+  type ImageSourcePropType,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,16 +13,34 @@ import {
   View,
 } from 'react-native';
 import { api } from '../api';
-import { Banner, Field, Icon, PrimaryButton, Section } from '../components';
+import {
+  Banner,
+  FadeIn,
+  Field,
+  Icon,
+  PrimaryButton,
+  Section,
+  SlideIn,
+} from '../components';
 import { colors, space, type } from '../constants/theme';
 import type { User } from '../types';
-import { AuthChoiceScreen, WelcomeScreen } from './WelcomeScreen';
+import { getGoogleIdToken, googleSignInAvailable } from '../utils/googleSignIn';
+import { AuthChoiceScreen, PHOTOS, WelcomeScreen } from './WelcomeScreen';
 
 type OnSignedIn = (token: string, user: User) => void;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Step = 'welcome' | 'choose' | 'signIn' | 'signUp';
+
+// How far into the flow each step is, so moving deeper slides in from the right and
+// going back slides in from the left. Sign In and Sign Up are side by side.
+const DEPTH: Record<Step, number> = {
+  welcome: 0,
+  choose: 1,
+  signIn: 2,
+  signUp: 2,
+};
 
 // Signed-out flow: Welcome → Get Started → choose a method → Continue with Email → Sign Up.
 // Sign In is reachable from the choice screen and from Sign Up.
@@ -34,6 +55,43 @@ export function LoginScreen({
 }) {
   const [step, setStep] = useState<Step>('welcome');
   const [email, setEmail] = useState(''); // carried across so switching screens keeps it
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  // Google's account picker, then the server checks the token and signs in (or signs up).
+  const continueWithGoogle = async () => {
+    if (googleBusy) {
+      return;
+    }
+    setGoogleBusy(true);
+    try {
+      const idToken = await getGoogleIdToken();
+      if (!idToken) {
+        return; // backed out of the picker
+      }
+      const res = await api.googleLogin(idToken);
+      onSignedIn(res.token, res.user);
+    } catch (e) {
+      Alert.alert(
+        'Couldn’t sign in with Google',
+        e instanceof Error ? e.message : String(e),
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  // Work out which way to slide when the step changes.
+  const last = useRef<{ step: Step; direction: 'forward' | 'back' }>({
+    step,
+    direction: 'forward',
+  });
+  if (last.current.step !== step) {
+    last.current = {
+      step,
+      direction: DEPTH[step] >= DEPTH[last.current.step] ? 'forward' : 'back',
+    };
+  }
+  const direction = last.current.direction;
 
   // Android back steps back through the flow before leaving the app.
   useEffect(() => {
@@ -47,47 +105,57 @@ export function LoginScreen({
     return () => sub.remove();
   }, [step]);
 
-  switch (step) {
-    case 'welcome':
-      return (
-        <WelcomeScreen
-          top={top}
-          bottom={bottom}
-          onGetStarted={() => setStep('choose')}
-        />
-      );
-    case 'choose':
-      return (
-        <AuthChoiceScreen
-          top={top}
-          bottom={bottom}
-          onEmail={() => setStep('signUp')}
-          onSignIn={() => setStep('signIn')}
-          onBack={() => setStep('welcome')}
-        />
-      );
-    case 'signIn':
-      return (
-        <SignIn
-          top={top}
-          email={email}
-          setEmail={setEmail}
-          onSignedIn={onSignedIn}
-          onSignUp={() => setStep('signUp')}
-          onBack={() => setStep('choose')}
-        />
-      );
-    case 'signUp':
-      return (
-        <SignUp
-          top={top}
-          email={email}
-          setEmail={setEmail}
-          onSignedIn={onSignedIn}
-          onSignIn={() => setStep('signIn')}
-          onBack={() => setStep('choose')}
-        />
-      );
+  return (
+    <SlideIn key={step} direction={direction}>
+      {renderStep()}
+    </SlideIn>
+  );
+
+  function renderStep() {
+    switch (step) {
+      case 'welcome':
+        return (
+          <WelcomeScreen
+            top={top}
+            bottom={bottom}
+            onGetStarted={() => setStep('choose')}
+          />
+        );
+      case 'choose':
+        return (
+          <AuthChoiceScreen
+            top={top}
+            bottom={bottom}
+            onEmail={() => setStep('signUp')}
+            onGoogle={googleSignInAvailable ? continueWithGoogle : undefined}
+            googleBusy={googleBusy}
+            onSignIn={() => setStep('signIn')}
+            onBack={() => setStep('welcome')}
+          />
+        );
+      case 'signIn':
+        return (
+          <SignIn
+            top={top}
+            email={email}
+            setEmail={setEmail}
+            onSignedIn={onSignedIn}
+            onSignUp={() => setStep('signUp')}
+            onBack={() => setStep('choose')}
+          />
+        );
+      case 'signUp':
+        return (
+          <SignUp
+            top={top}
+            email={email}
+            setEmail={setEmail}
+            onSignedIn={onSignedIn}
+            onSignIn={() => setStep('signIn')}
+            onBack={() => setStep('choose')}
+          />
+        );
+    }
   }
 }
 
@@ -133,7 +201,12 @@ function SignIn({
   };
 
   return (
-    <Shell top={top} subtitle="Sign in to your account" onBack={onBack}>
+    <Shell
+      top={top}
+      subtitle="Sign in to your account"
+      image={PHOTOS.reader}
+      onBack={onBack}
+    >
       <Section>
         <Field
           label="Email"
@@ -221,7 +294,12 @@ function SignUp({
   };
 
   return (
-    <Shell top={top} subtitle="Create your account" onBack={onBack}>
+    <Shell
+      top={top}
+      subtitle="Create your account"
+      image={PHOTOS.storytime}
+      onBack={onBack}
+    >
       <Section footer="At least 8 characters. New accounts are volunteers; the very first account becomes the admin.">
         <Field
           label="Name"
@@ -283,11 +361,13 @@ function SignUp({
 function Shell({
   top,
   subtitle,
+  image,
   onBack,
   children,
 }: {
   top: number;
   subtitle: string;
+  image: ImageSourcePropType;
   onBack?: () => void;
   children: React.ReactNode;
 }) {
@@ -308,17 +388,27 @@ function Shell({
         </Pressable>
       )}
       <ScrollView
-        contentContainerStyle={[s.content, { paddingTop: top + 56 }]}
+        contentContainerStyle={[s.content, { paddingTop: top + 52 }]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={s.brand}>
+        <FadeIn scale={0.96} from={0} duration={480} style={s.banner}>
+          <Image
+            source={image}
+            style={s.bannerImage}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+          />
+        </FadeIn>
+        <FadeIn delay={100} style={s.brand}>
           <View style={s.logo}>
             <Icon name="book" size={30} color={colors.onPrimary} />
           </View>
           <Text style={type.largeTitle}>Book Bridge</Text>
           <Text style={[type.subhead, s.muted]}>{subtitle}</Text>
-        </View>
-        {children}
+        </FadeIn>
+        <FadeIn delay={180} style={s.form}>
+          {children}
+        </FadeIn>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -359,7 +449,20 @@ const s = StyleSheet.create({
     paddingBottom: space.xl,
     gap: space.lg,
   },
-  brand: { alignItems: 'center', gap: space.xs, marginBottom: space.sm },
+  banner: {
+    height: 150,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: colors.primarySoft,
+  },
+  bannerImage: { width: '100%', height: '100%' },
+  // The logo overlaps the bottom edge of the photo banner.
+  brand: {
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: -32 - space.lg,
+    marginBottom: space.sm,
+  },
   logo: {
     width: 64,
     height: 64,
@@ -368,7 +471,10 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: space.sm,
+    borderWidth: 4,
+    borderColor: colors.bg,
   },
+  form: { gap: space.lg },
   muted: { color: colors.muted, textAlign: 'center' },
   center: { textAlign: 'center', color: colors.muted },
   link: { fontSize: 17, color: colors.primary, fontWeight: '600' },

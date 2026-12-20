@@ -1,0 +1,65 @@
+{
+  "_readme": "Expected fields for each image in eval/images, judged from what is printed on the cover. A field set to null must come back empty; a field left out is not scored (use that when the cover alone can't tell, e.g. the subject of a novel). Text fields may list several accepted answers. source: 'photo' for phone photos, 'catalogue' for clean scans from Open Library.",
+  "images": [
+    {
+      "file": "love-hypothesis.png",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": "The Love Hypothesis", "author": "Ali Hazelwood", "subject": "Literature", "grades": null}
+    },
+    {
+      "file": "alchemist.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": "The Alchemist", "author": "Paulo Coelho", "grades": null}
+    },
+    {
+      "file": "wings-of-fire.jpg",
+      "source": "catalogue",
+      "expected": {
+        "isbn": null,
+        "title": ["Wings of Fire", "Wings of Fire: An Autobiography", "Wings of Fire An Autobiography"],
+        "author": ["A P J Abdul Kalam", "A P J Abdul Kalam with Arun Tiwari"],
+        "grades": null
+      }
+    },
+    {
+      "file": "ncert-biology-12.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": "Biology", "author": null, "subject": "Biology", "grades": [12, 12]}
+    },
+    {
+      "file": "ncert-chemistry-12-p1.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": ["Chemistry Part I", "Chemistry"], "author": null, "subject": "Chemistry", "grades": [12, 12]}
+    },
+    {
+      "file": "ncert-flamingo-12.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": "Flamingo", "author": null, "grades": [12, 12]}
+    },
+    {
+      "file": "ncert-maths-12-p1.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": ["Mathematics Part I", "Mathematics"], "author": null, "subject": "Mathematics", "grades": [12, 12]}
+    },
+    {
+      "file": "ncert-our-pasts-6.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": ["Our Past-I", "Our Past I", "Our Pasts I", "Our Past"], "author": null, "subject": "History", "grades": [6, 6]}
+    },
+    {
+      "file": "ncert-physics-11-p1.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": ["Physics Part I", "Physics"], "author": null, "subject": "Physics", "grades": [11, 11]}
+    },
+    {
+      "file": "ncert-science-10.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": "Science", "author": null, "subject": "Science", "grades": [10, 10]}
+    },
+    {
+      "file": "ncert-science-6.jpg",
+      "source": "catalogue",
+      "expected": {"isbn": null, "title": "Science", "author": null, "subject": "Science", "grades": [6, 6]}
+    }
+  ]
+}

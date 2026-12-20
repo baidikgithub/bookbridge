@@ -14,7 +14,7 @@ class Settings:
     lang: str = os.getenv("OCR_LANG", "eng")
     psm: int = _int("OCR_PSM", 3)
     min_confidence: int = _int("OCR_MIN_CONFIDENCE", 40)
-    max_upload_mb: int = _int("OCR_MAX_UPLOAD_MB", 10)
+    max_upload_mb: int = _int("OCR_MAX_UPLOAD_MB", 25)
     port: int = _int("OCR_PORT", 8001)
 
 
