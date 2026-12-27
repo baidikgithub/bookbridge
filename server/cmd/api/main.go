@@ -74,7 +74,7 @@ func run() error {
 		r.Use(middleware.Authenticate(secret), middleware.LoadRole(pool))
 		authH.Routes(r)
 		book.NewHandler(book.NewService(book.NewRepository(pool))).Routes(r)
-		donation.NewHandler(pool).Routes(r)
+		donation.NewHandler(donation.NewService(donation.NewRepository(pool))).Routes(r)
 		stats.NewHandler(pool).Routes(r)
 		user.NewHandler(pool).Routes(r)
 		school.NewHandler(pool).Routes(r)
